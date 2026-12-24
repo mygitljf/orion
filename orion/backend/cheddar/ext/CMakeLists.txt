@@ -18,6 +18,32 @@
 # 22.12 requirement; conda base provides it -- see SPDLOG_INCLUDE_DIR).
 
 cmake_minimum_required(VERSION 3.24)
+option(ORION_CHEDDAR_HIP "Build the word32 HIP module for Cheddar K100" OFF)
+if(ORION_CHEDDAR_HIP)
+    project(orion_cheddar_native LANGUAGES CXX)
+    list(PREPEND CMAKE_PREFIX_PATH "$ENV{ROCM_PATH}/dcc/comgr" "$ENV{ROCM_PATH}/hsa")
+    if(EXISTS "$ENV{ROCM_PATH}/dcc/comgr/lib64/cmake/amd_comgr")
+        set(amd_comgr_DIR "$ENV{ROCM_PATH}/dcc/comgr/lib64/cmake/amd_comgr" CACHE PATH "DTK COMGR")
+    endif()
+    list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES CMAKE_PREFIX_PATH amd_comgr_DIR)
+    enable_language(HIP)
+    find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
+    find_package(pybind11 CONFIG REQUIRED)
+    find_path(GMP_INCLUDE_DIR gmp.h REQUIRED)
+    find_library(CHEDDAR_LIB cheddar PATHS "${CHEDDAR_BUILD_DIR}" NO_DEFAULT_PATH REQUIRED)
+    set_source_files_properties(cheddar_pybind.cu PROPERTIES LANGUAGE HIP)
+    pybind11_add_module(_cheddar_native32 NO_EXTRAS cheddar_pybind.cu)
+    target_compile_definitions(_cheddar_native32 PRIVATE
+        CHEDDAR_USE_HIP=1 ORION_CHEDDAR_WORD32 ENABLE_EXTENSION USE_GMP)
+    target_include_directories(_cheddar_native32 PRIVATE
+        "${CHEDDAR_SOURCE_DIR}/include" "${GMP_INCLUDE_DIR}")
+    target_link_libraries(_cheddar_native32 PRIVATE "${CHEDDAR_LIB}")
+    set_target_properties(_cheddar_native32 PROPERTIES
+        HIP_STANDARD 17 HIP_STANDARD_REQUIRED ON
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/..")
+    return()
+endif()
+
 project(orion_cheddar_native LANGUAGES CXX CUDA)
 
 set(CMAKE_CXX_STANDARD 17)

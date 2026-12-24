@@ -50,6 +50,14 @@ except ImportError as e:  # pragma: no cover - import-time diagnostic
     ) from None
 
 
+def _optional_native(name):
+    """Report optional upstream extensions absent in the HIP checkout."""
+    fn = getattr(_native, name, None)
+    if fn is None:
+        raise NotImplementedError(f"{name} is unavailable in this Cheddar build")
+    return fn
+
+
 # Process-exit cleanup, same rationale as the HEonGPU backend: the
 # global BackendState's GPU allocations must destruct while the CUDA
 # driver context is still alive, not during interpreter teardown.
@@ -553,15 +561,15 @@ class CheddarLibrary:
         upload bytes. The seed must be fresh per ciphertext: reusing an
         a across two messages under one key leaks m1-m2 from b1-b2.
         """
-        return _native.EncryptSeeded(int(pt_id), int(seed))
+        return _optional_native("EncryptSeeded")(int(pt_id), int(seed))
 
     def DropAx(self, ct_id: int) -> None:
         """Zero the `a` polynomial -- emulates only `b` crossing the wire."""
-        _native.DropAx(int(ct_id))
+        _optional_native("DropAx")(int(ct_id))
 
     def ExpandSeededAx(self, ct_id: int, seed: int) -> None:
         """Server side: regenerate `a` from the client's seed, in place."""
-        _native.ExpandSeededAx(int(ct_id), int(seed))
+        _optional_native("ExpandSeededAx")(int(ct_id), int(seed))
 
     def Decrypt(self, ct_id: int) -> int:
         return _native.Decrypt(int(ct_id))
@@ -1239,15 +1247,15 @@ class CheddarLibrary:
         ciphertexts, everything, not just evaluation keys. See
         MemoryPool.h; measures the true footprint even when
         ORION_CHEDDAR_MANAGED_MEMORY pages part of it to host RAM."""
-        return _native.GetPeakDeviceMemoryMB()
+        return _optional_native("GetPeakDeviceMemoryMB")()
 
     def GetPeakLiveMemoryMB(self) -> float:
         """Peak of the bytes users held through the pool at any instant
         (working set). GetPeakDeviceMemoryMB is the pool's footprint."""
-        return _native.GetPeakLiveMemoryMB()
+        return _optional_native("GetPeakLiveMemoryMB")()
 
     def GetLiveMemoryMB(self) -> float:
-        return _native.GetLiveMemoryMB()
+        return _optional_native("GetLiveMemoryMB")()
 
     def GetModuliChain(self) -> list[int]:
         """Usable-level moduli (q_i), indexed by Orion level 0..max_level.

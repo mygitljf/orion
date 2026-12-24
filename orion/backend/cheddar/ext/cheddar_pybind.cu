@@ -24,8 +24,14 @@
 
 #include <common/Basic.cuh>
 
+#ifdef CHEDDAR_USE_HIP
+#include <common/GpuRuntime.h>
+#define cudaGetLastError hipGetLastError
+#define cudaGetErrorString hipGetErrorString
+#else
 #include <thrust/execution_policy.h>
 #include <thrust/fill.h>
+#endif
 
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
@@ -634,6 +640,7 @@ int Encrypt(int pt_id) {
 // across two messages under one key leaks their difference.
 // ---------------------------------------------------------------------------
 
+#ifndef CHEDDAR_USE_HIP
 int EncryptSeeded(int pt_id, std::uint64_t seed) {
     ensure_keys();
     auto ct = std::make_unique<Ct>();
@@ -657,6 +664,8 @@ void ExpandSeededAx(int ct_id, std::uint64_t seed) {
     ensure_keys();
     g_state.iface->ExpandSeededAx(g_state.ct(ct_id), seed);
 }
+
+#endif
 
 // True wire size of a ciphertext, measured from the polynomial buffers
 // rather than assumed from its level. The level -> limb-count map is a
@@ -1185,7 +1194,11 @@ int PackConstantTableNew(std::vector<int> const_ids, int rows) {
     const int total = n * tsize;
     GatherConstTableKernel<word>
         <<<(total + 255) / 256, 256>>>(packed.data(), dptr, n, tsize);
-    cudaError_t err = cudaDeviceSynchronize();
+#ifdef CHEDDAR_USE_HIP
+    auto err = hipDeviceSynchronize();
+#else
+    auto err = cudaDeviceSynchronize();
+#endif
     cudaFree(dptr);
     if (err != cudaSuccess)
         throw std::runtime_error(std::string("PackConstantTableNew: ") +
@@ -2095,9 +2108,13 @@ void NewBootstrapper(int /*num_cts_levels*/, int /*num_stc_levels*/,
         return v && std::string(v) != "" && std::string(v) != "0";
     }();
     if (evict_boot_circuits) {
+#ifdef CHEDDAR_USE_HIP
+        throw std::runtime_error("ORION_CHEDDAR_BOOT_EVICT requires RemoveEvalSpecialFFT");
+#else
         for (int prev : g_state.boot_prepared_slots)
             g_state.boot_context->RemoveEvalSpecialFFT(prev);
         g_state.boot_prepared_slots.clear();
+#endif
     }
 
     g_state.boot_context->PrepareEvalSpecialFFT(slots);
@@ -2337,6 +2354,7 @@ double GetKeyMemoryMB() {
     return static_cast<double>(words) * sizeof(word) / (1024.0 * 1024.0);
 }
 
+#ifndef CHEDDAR_USE_HIP
 // Peak bytes ever allocated through the RMM pool backing the current
 // scheme (see MemoryPool.h) -- includes keys, ciphertexts and every other
 // device buffer, not just evaluation keys like GetKeyMemoryMB. Measures
@@ -2355,6 +2373,8 @@ double GetPeakLiveMemoryMB() {
 double GetLiveMemoryMB() {
     return static_cast<double>(cheddar::GetLiveBytes()) / (1024.0 * 1024.0);
 }
+
+#endif
 
 int GetCiphertextLevel(int ct_id) { return level_of(g_state.ct(ct_id)); }
 int GetPlaintextLevel(int pt_id) { return level_of(g_state.pt(pt_id)); }
@@ -2491,9 +2511,11 @@ PYBIND11_MODULE(ORION_CHEDDAR_MODULE_NAME, m) {
     m.def("Negate", &Negate, py::arg("ct_id"));
     m.def("GetCiphertextBytes", &GetCiphertextBytes, py::arg("ct_id"));
     m.def("GetCiphertextBxBytes", &GetCiphertextBxBytes, py::arg("ct_id"));
+#ifndef CHEDDAR_USE_HIP
     m.def("EncryptSeeded", &EncryptSeeded, py::arg("pt_id"), py::arg("seed"));
     m.def("DropAx", &DropAx, py::arg("ct_id"));
     m.def("ExpandSeededAx", &ExpandSeededAx, py::arg("ct_id"), py::arg("seed"));
+#endif
     m.def("Conjugate", &Conjugate, py::arg("ct_id"));
     m.def("ConjugateNew", &ConjugateNew, py::arg("ct_id"));
     m.def("MulImaginaryUnit", &MulImaginaryUnit, py::arg("ct_id"));
@@ -2532,9 +2554,25 @@ PYBIND11_MODULE(ORION_CHEDDAR_MODULE_NAME, m) {
 
     // Metadata
     m.def("GetKeyMemoryMB", &GetKeyMemoryMB);
+#ifdef CHEDDAR_USE_HIP
+    m.def("Synchronize", [] { CHEDDAR_GPU_CHECK(hipDeviceSynchronize()); });
+    m.def("DeviceInfo", [] {
+        int count, device;
+        hipDeviceProp_t props{};
+        char bus[32]{};
+        CHEDDAR_GPU_CHECK(hipGetDeviceCount(&count));
+        CHEDDAR_GPU_CHECK(hipGetDevice(&device));
+        CHEDDAR_GPU_CHECK(hipGetDeviceProperties(&props, device));
+        CHEDDAR_GPU_CHECK(hipDeviceGetPCIBusId(bus, sizeof(bus), device));
+        using namespace pybind11::literals;
+        return py::dict("visible"_a=count, "device"_a=device, "pci"_a=bus,
+                        "name"_a=props.name, "arch"_a=props.gcnArchName);
+    });
+#else
     m.def("GetPeakDeviceMemoryMB", &GetPeakDeviceMemoryMB);
     m.def("GetPeakLiveMemoryMB", &GetPeakLiveMemoryMB);
     m.def("GetLiveMemoryMB", &GetLiveMemoryMB);
+#endif
     m.def("GetCiphertextLevel", &GetCiphertextLevel, py::arg("ct_id"));
     m.def("GetPlaintextLevel", &GetPlaintextLevel, py::arg("pt_id"));
     m.def("GetCiphertextSlots", &GetCiphertextSlots, py::arg("ct_id"));
