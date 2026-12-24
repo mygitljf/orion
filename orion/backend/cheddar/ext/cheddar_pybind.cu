@@ -2117,7 +2117,20 @@ void NewBootstrapper(int /*num_cts_levels*/, int /*num_stc_levels*/,
 #endif
     }
 
-    g_state.boot_context->PrepareEvalSpecialFFT(slots);
+#ifdef CHEDDAR_USE_HIP
+    // The wide layout is an opt-in performance/memory tradeoff. Construct it
+    // before requesting rotations so the keys match the prepared transforms.
+    const char *fast_boot = std::getenv("K100_FAST_BOOT");
+    if (fast_boot && std::strcmp(fast_boot, "1") == 0 && !g_state.boot_min_ks &&
+        slots == 16384 && g_state.param->degree_ == 65536) {
+        cheddar::MemoryPool::SetCacheLimit(6ULL << 30);
+        g_state.boot_context->PrepareEvalSpecialFFT(
+            slots, cheddar::BootVariant::kNormal, /*wide_baby_steps=*/true);
+    } else
+#endif
+    {
+        g_state.boot_context->PrepareEvalSpecialFFT(slots);
+    }
 
     // min_ks=false: generate the full rotation-key set for the fastest
     // Boot execution. With the single-context design above, full-slot

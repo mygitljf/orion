@@ -8,7 +8,13 @@ python="${K100_PYTHON:-$build/.venv/bin/python}"
 mkdir -p "$build"
 export PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}"
 export ROCR_VISIBLE_DEVICES="${ROCR_VISIBLE_DEVICES:-1}"
-export ORION_CHEDDAR_WORD32=1 ORION_CHEDDAR_SHARED_BS=64 ORION_CHEDDAR_BOOT_MIN_KS=1
+export ORION_CHEDDAR_WORD32=1 ORION_CHEDDAR_SHARED_BS=64
+export K100_FAST_BOOT="${K100_FAST_BOOT:-0}"
+case "$K100_FAST_BOOT" in
+  0) export ORION_CHEDDAR_BOOT_MIN_KS=1 ;;
+  1) export ORION_CHEDDAR_BOOT_MIN_KS=0 ;;
+  *) echo "K100_FAST_BOOT must be 0 or 1" >&2; exit 2 ;;
+esac
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=4
 unset ORION_CHEDDAR_PARAMS_JSON ORION_CHEDDAR_BOOT_EVICT ORION_CHEDDAR_DOUBLE_HOIST
 checkpoint="${K100_CHECKPOINT:-$cheddar/myresearch/build/resnet-prep/cheddar-ae/resnet20_fused/ckpt.pth}"
