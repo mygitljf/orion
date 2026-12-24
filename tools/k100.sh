@@ -10,6 +10,12 @@ export PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}"
 export ROCR_VISIBLE_DEVICES="${ROCR_VISIBLE_DEVICES:-1}"
 export ORION_CHEDDAR_WORD32=1 ORION_CHEDDAR_SHARED_BS=64
 export K100_FAST_BOOT="${K100_FAST_BOOT:-0}"
+extra_args=()
+if [[ "${1:-run}" == run-27 ]]; then
+  export K100_FAST_BOOT=1
+  K100_BOOTSTRAP_DIVISOR=8
+  extra_args+=(--experimental-27)
+fi
 case "$K100_FAST_BOOT" in
   0) export ORION_CHEDDAR_BOOT_MIN_KS=1 ;;
   1) export ORION_CHEDDAR_BOOT_MIN_KS=0 ;;
@@ -35,15 +41,15 @@ case "${1:-run}" in
       -DPython_EXECUTABLE="$python"
     cmake --build "$build/ext" -j 4
     ;;
-  run)
+  run|run-27)
     log="$build/resnet-$(date +%Y%m%d-%H%M%S)-$$.log"
     echo "Saving $log"
-    "$python" -u "$root/examples/run_resnet_k100.py" "${inputs[@]}" \
+    "$python" -u "$root/examples/run_resnet_k100.py" "${inputs[@]}" "${extra_args[@]}" \
       --repeat "${K100_REPEAT:-2}" --bootstrap-divisor "${K100_BOOTSTRAP_DIVISOR:-1}" |& tee "$log"
     "$python" "$root/examples/check_resnet_k100.py" "${inputs[@]}" --log "$log" | tee -a "$log"
     ;;
   check)
     "$python" "$root/examples/check_resnet_k100.py" "${inputs[@]}" --log "${2:?Specify the run log}"
     ;;
-  *) echo "Usage: $0 [build|run|check LOG]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [build|run|run-27|check LOG]" >&2; exit 2 ;;
 esac

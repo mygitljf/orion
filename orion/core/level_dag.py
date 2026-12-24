@@ -279,6 +279,10 @@ class LevelDAG(nx.DiGraph):
             if prev_module.scheme.params.get_backend() == "cheddar":
                 num_stc_levels = prev_module.scheme.params.get_boot_num_stc_levels() or 0
                 max_post_boot_level = self.l_eff - num_stc_levels - 1
+                # The K100 ResNet example checks every returned level at
+                # runtime when using its measured word32 schedule.
+                if getattr(prev_module.scheme, "_cheddar_checked_level_13", False):
+                    max_post_boot_level = min(13, self.l_eff - num_stc_levels)
                 if curr_level > max_post_boot_level:
                     return (float("inf"), 0)
 

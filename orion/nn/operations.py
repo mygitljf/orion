@@ -44,6 +44,8 @@ class Bootstrap(Module):
         self.prescale = 1
         self.postscale = 1
         self.constant = 0
+        # An upstream integer factor may be folded into the prescale.
+        self.input_center_divisor = 1
         # Set by BootstrapPlacer._create_bootstrapper to the producing
         # layer's true physical ciphertext width (may exceed
         # fhe_input_shape.numel() -- see that call site). None on
@@ -97,7 +99,7 @@ class Bootstrap(Module):
         # shift, then scale. This let's us zero out unused slots and enables
         # sparse bootstrapping (i.e., where slots < N/2).
         if self.constant != 0:
-            x += self.constant
+            x += self.constant / self.input_center_divisor
         x *= self.prescale_ptxt
  
         x = x.bootstrap()

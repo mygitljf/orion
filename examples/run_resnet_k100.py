@@ -65,7 +65,12 @@ def main():
     parser.add_argument("--repeat", type=int, default=2)
     parser.add_argument("--bootstrap-divisor", type=int, default=1,
                         help="extra integer input divisor undone after each bootstrap")
+    parser.add_argument("--experimental-27", action="store_true",
+                        help="replay the 27-bootstrap full-key K100 experiment")
     args = parser.parse_args()
+    if args.experimental_27 and (args.bootstrap_divisor != 8 or
+                                 os.getenv("ORION_CHEDDAR_BOOT_MIN_KS") != "0"):
+        parser.error("use bash tools/k100.sh run-27 for the full-key experiment")
     if args.bootstrap_divisor < 1:
         parser.error("--bootstrap-divisor must be a positive integer")
     if args.repeat < 1 or os.getenv("ORION_CHEDDAR_WORD32") != "1":
@@ -89,7 +94,11 @@ def main():
     orion.fit(net, image)
     hip.Synchronize()
     fitted = perf_counter()
-    level = orion.compile(net, bootstrap_divisor=args.bootstrap_divisor)
+    if args.experimental_27:
+        from k100_resnet27 import compile_resnet27
+        level, check_count = compile_resnet27(net)
+    else:
+        level = orion.compile(net, bootstrap_divisor=args.bootstrap_divisor)
     net.he()
     hip.Synchronize()
     compiled = perf_counter()
@@ -105,6 +114,8 @@ def main():
         result = net(encrypted)
         hip.Synchronize()
         forward = perf_counter()
+        if args.experimental_27:
+            check_count()
         actual = result.decrypt().decode().double().flatten()
         hip.Synchronize()
         end = perf_counter()
