@@ -290,9 +290,10 @@ class BootstrapSolver:
 
 
 class BootstrapPlacer:
-    def __init__(self, net, network_dag):
+    def __init__(self, net, network_dag, *, bootstrap_divisor=1):
         self.net = net
         self.network_dag = network_dag
+        self.bootstrap_divisor = bootstrap_divisor
     
     def place_bootstraps(self):
         for node in self.network_dag.nodes:
@@ -326,6 +327,11 @@ class BootstrapPlacer:
         # re-deriving a possibly-too-narrow one from shape alone.
         bootstrapper.physical_slots = getattr(module, "physical_slots", None)
         bootstrapper.fit()
+        # Fold the extra divisor into the existing plaintext and integer
+        # multiplier. The fitted center and the level budget stay unchanged.
+        if self.bootstrap_divisor != 1:
+            bootstrapper.prescale /= self.bootstrap_divisor
+            bootstrapper.postscale *= self.bootstrap_divisor
         bootstrapper.compile()
         
         return bootstrapper

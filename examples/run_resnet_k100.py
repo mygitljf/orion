@@ -63,7 +63,11 @@ def main():
     parser.add_argument("--batch", type=Path, required=True)
     parser.add_argument("--index", type=int, default=30)
     parser.add_argument("--repeat", type=int, default=2)
+    parser.add_argument("--bootstrap-divisor", type=int, default=1,
+                        help="extra integer input divisor undone after each bootstrap")
     args = parser.parse_args()
+    if args.bootstrap_divisor < 1:
+        parser.error("--bootstrap-divisor must be a positive integer")
     if args.repeat < 1 or os.getenv("ORION_CHEDDAR_WORD32") != "1":
         parser.error("use --repeat >= 1 and ORION_CHEDDAR_WORD32=1")
     torch.manual_seed(42)
@@ -85,13 +89,14 @@ def main():
     orion.fit(net, image)
     hip.Synchronize()
     fitted = perf_counter()
-    level = orion.compile(net)
+    level = orion.compile(net, bootstrap_divisor=args.bootstrap_divisor)
     net.he()
     hip.Synchronize()
     compiled = perf_counter()
     print("SETUP", json.dumps(dict(init_s=init-start, model_s=loaded-init,
           fit_s=fitted-loaded, compile_s=compiled-fitted, total_s=compiled-start,
-          input_level=level, key_mib=scheme.backend.GetKeyMemoryMB())), flush=True)
+          input_level=level, bootstrap_divisor=args.bootstrap_divisor,
+          key_mib=scheme.backend.GetKeyMemoryMB())), flush=True)
     for iteration in range(1, args.repeat + 1):
         begin = perf_counter()
         encrypted = orion.encrypt(orion.encode(image, level))

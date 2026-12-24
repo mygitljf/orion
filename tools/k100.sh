@@ -33,7 +33,7 @@ case "${1:-run}" in
     log="$build/resnet-$(date +%Y%m%d-%H%M%S)-$$.log"
     echo "Saving $log"
     "$python" -u "$root/examples/run_resnet_k100.py" "${inputs[@]}" \
-      --repeat "${K100_REPEAT:-2}" |& tee "$log"
+      --repeat "${K100_REPEAT:-2}" --bootstrap-divisor "${K100_BOOTSTRAP_DIVISOR:-1}" |& tee "$log"
     "$python" "$root/examples/check_resnet_k100.py" "${inputs[@]}" --log "$log" | tee -a "$log"
     ;;
   check)

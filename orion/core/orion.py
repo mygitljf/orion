@@ -200,7 +200,15 @@ class Scheme:
             if hasattr(module, "fit") and callable(module.fit):
                 module.fit()
         
-    def compile(self, net):
+    def compile(self, net, *, bootstrap_divisor=1):
+        """Compile the fitted network with optional bootstrap input scaling.
+
+        Divide centered inputs by an extra positive integer before each
+        bootstrap and multiply back afterwards. This can reduce approximation
+        error on some networks, but also amplifies rounding noise.
+        """
+        if type(bootstrap_divisor) is not int or bootstrap_divisor < 1:
+            raise ValueError("bootstrap_divisor must be a positive integer")
         self._check_initialization()
 
         if self.trace is None:
@@ -314,7 +322,7 @@ class Scheme:
                 self.bootstrapper.generate_bootstrapper(slot_count)
             print(f"done! [{time.time()-start:.3f} secs.]")
 
-        btp_placer = BootstrapPlacer(net, network_dag)
+        btp_placer = BootstrapPlacer(net, network_dag, bootstrap_divisor=bootstrap_divisor)
         btp_placer.place_bootstraps()
 
         #------------------------------------------#
